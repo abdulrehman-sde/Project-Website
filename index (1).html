@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Chakra+Petch:wght@400;500;600&display=swap" rel="stylesheet">
+
+<title>Ninja Fighter</title>
+
+<style>
+:root{
+    --bg:#0a0a0f;
+    --panel:rgba(14,14,20,.92);
+    --gold:#d4af37;
+    --red:#ef4444;
+    --blue:#38bdf8;
+    --white:#f2f2f0;
+    --muted:#8b8b96;
+    --green:#4ade80;
+}
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    overflow:hidden;
+    background:var(--bg);
+    font-family:'Chakra Petch',sans-serif;
+    -webkit-tap-highlight-color:transparent;
+}
+
+.pixel-font{
+    font-family:'Press Start 2P',cursive;
+}
+
+#gameContainer{
+    position:relative;
+    width:100vw;
+    height:100vh;
+    height:100dvh;
+}
+
+canvas{
+    width:100%;
+    height:100%;
+    display:block;
+    transition:transform .06s ease-out;
+}
+
+/* Brief red flash across the whole screen on a landed hit */
+#hitFlash{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:600;
+    background:rgba(239,68,68,0);
+    transition:background .07s ease-out;
+}
+
+#hitFlash.flash{
+    background:rgba(239,68,68,.22);
+    transition:none;
+}
+
+/* Ambient CRT scanline overlay */
+#scanlines{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:50;
+    background:repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.035) 0px,
+        rgba(255,255,255,0.035) 1px,
+        transparent 1px,
+        transparent 3px
+    );
+    mix-blend-mode:overlay;
+    animation:scanDrift 9s linear infinite;
+}
+
+@keyframes scanDrift{
+    from{ background-position:0 0; }
+    to{ background-position:0 120px; }
+}
+
+#vignette{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:49;
+    box-shadow:inset 0 0 18vw rgba(0,0,0,.75);
+}
+
+/* ---------- HUD ---------- */
+#hud{
+    position:absolute;
+    top:0;
+    left:0;
+    width:100%;
+    padding:clamp(10px,2.5vw,24px);
+    display:flex;
+    align-items:center;
+    gap:clamp(8px,2vw,20px);
+    z-index:100;
+}
+
+.healthWrap{
+    position:relative;
+    width:100%;
+    height:clamp(18px,3vw,28px);
+    background:#1a1a22;
+    border:3px solid var(--white);
+    overflow:hidden;
+}
+
+#playerWrap{ border-right:none; }
+#enemyWrap{ border-left:none; }
+
+.healthFill{
+    position:absolute;
+    top:0;
+    bottom:0;
+    height:100%;
+    background:linear-gradient(180deg,#ff6b6b,#ef4444);
+    transition:width .25s ease, background-color .2s ease;
+}
+
+#enemyHealth{ background:linear-gradient(180deg,#5fd0ff,#38bdf8); left:0; }
+#playerHealth{ right:0; }
+
+#roundTimerWrap{
+    flex-shrink:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:6px;
+}
+
+#roundLabel{
+    font-size:clamp(8px,1.3vw,11px);
+    color:var(--muted);
+    letter-spacing:.05em;
+}
+
+#timer{
+    flex-shrink:0;
+    width:clamp(52px,8vw,76px);
+    height:clamp(38px,6vw,52px);
+    background:#000;
+    border:3px solid var(--gold);
+    color:var(--gold);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:clamp(14px,2.4vw,22px);
+    box-shadow:0 0 12px rgba(212,175,55,.35);
+}
+
+/* ---------- Winner modal ---------- */
+#displayText{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    gap:22px;
+    justify-content:center;
+    align-items:center;
+    z-index:1500;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .35s ease;
+    background:rgba(2,2,6,.6);
+    backdrop-filter:blur(2px);
+}
+
+#displayText.show{
+    opacity:1;
+    pointer-events:auto;
+}
+
+#winnerCard{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+    padding:clamp(28px,5vw,48px) clamp(28px,7vw,64px);
+    background:linear-gradient(180deg,#15151f 0%, #0a0a10 100%);
+    border:3px solid var(--gold);
+    box-shadow:0 0 0 6px rgba(0,0,0,.5), 0 25px 60px rgba(0,0,0,.65), 0 0 40px rgba(212,175,55,.25);
+    text-align:center;
+    color:var(--white);
+    transform:scale(.85) translateY(18px);
+    transition:transform .4s cubic-bezier(.34,1.56,.64,1);
+}
+
+#displayText.show #winnerCard{
+    transform:scale(1) translateY(0);
+}
+
+#winnerLabel{
+    font-size:clamp(18px,4.2vw,34px);
+    text-shadow:0 0 18px rgba(0,0,0,.8);
+}
+
+#displayText span.sub{
+    font-family:'Chakra Petch',sans-serif;
+    font-size:clamp(11px,1.8vw,14px);
+    color:var(--muted);
+    letter-spacing:.08em;
+}
+
+#winnerCard .modalBtns{
+    display:flex;
+    gap:16px;
+    flex-wrap:wrap;
+    justify-content:center;
+    margin-top:6px;
+}
+
+#nextLevelBtn{
+    background:var(--green, #4ade80);
+    color:#06210f;
+    box-shadow:5px 5px 0 rgba(0,0,0,.55);
+}
+
+#nextLevelBtn:hover{
+    background:#6ee89b;
+}
+
+/* ---------- Buttons (shared arcade style) ---------- */
+.arcadeBtn{
+    font-family:'Press Start 2P',cursive;
+    font-size:clamp(11px,1.6vw,15px);
+    color:var(--bg);
+    background:var(--gold);
+    border:none;
+    padding:16px 28px;
+    cursor:pointer;
+    letter-spacing:.05em;
+    box-shadow:5px 5px 0 rgba(0,0,0,.55);
+    transition:transform .12s ease, box-shadow .12s ease, background .2s ease;
+}
+
+.arcadeBtn:hover{
+    background:#e8c454;
+    transform:translate(-2px,-2px);
+    box-shadow:7px 7px 0 rgba(0,0,0,.55);
+}
+
+.arcadeBtn:active{
+    transform:translate(3px,3px);
+    box-shadow:2px 2px 0 rgba(0,0,0,.55);
+}
+
+.arcadeBtn:focus-visible{
+    outline:3px solid var(--white);
+    outline-offset:3px;
+}
+
+/* ---------- Start Menu ---------- */
+#gameMenu{
+    position:absolute;
+    inset:0;
+    background:radial-gradient(circle at 50% 40%, #1a1a24 0%, #05050a 75%);
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    z-index:1000;
+    padding:24px;
+    text-align:center;
+    opacity:1;
+    transition:opacity .45s ease;
+}
+
+#gameMenu.hidden{
+    opacity:0;
+    pointer-events:none;
+}
+
+#gameMenu .versus{
+    font-family:'Chakra Petch',sans-serif;
+    font-weight:600;
+    font-size:clamp(11px,1.8vw,15px);
+    letter-spacing:.35em;
+    color:var(--muted);
+    margin-bottom:18px;
+}
+
+#gameMenu .versus .p1{ color:var(--red); }
+#gameMenu .versus .p2{ color:var(--blue); }
+
+#gameMenu h1{
+    color:var(--gold);
+    font-size:clamp(28px,7vw,56px);
+    line-height:1.3;
+    margin-bottom:8px;
+    text-shadow:
+        3px 3px 0 rgba(239,68,68,.55),
+        -3px -3px 0 rgba(56,189,248,.55);
+    animation:titlePulse 3s ease-in-out infinite;
+}
+
+@keyframes titlePulse{
+    0%,100%{ filter:brightness(1); }
+    50%{ filter:brightness(1.15); }
+}
+
+#gameMenu .tagline{
+    color:var(--muted);
+    font-size:clamp(10px,1.6vw,13px);
+    letter-spacing:.1em;
+    margin-bottom:36px;
+}
+
+#controls{
+    display:flex;
+    gap:clamp(20px,6vw,64px);
+    margin-bottom:40px;
+    flex-wrap:wrap;
+    justify-content:center;
+}
+
+.controlCol{
+    text-align:left;
+    min-width:150px;
+}
+
+.controlCol h3{
+    font-family:'Press Start 2P',cursive;
+    font-size:11px;
+    margin-bottom:10px;
+    letter-spacing:.05em;
+}
+
+.controlCol.p1 h3{ color:var(--red); }
+.controlCol.p2 h3{ color:var(--blue); }
+
+.controlCol ul{
+    list-style:none;
+    font-size:13px;
+    color:var(--white);
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+}
+
+.controlCol kbd{
+    display:inline-block;
+    min-width:22px;
+    padding:2px 6px;
+    margin-right:8px;
+    background:#1c1c26;
+    border:1px solid var(--muted);
+    border-radius:3px;
+    font-family:'Chakra Petch',sans-serif;
+    font-size:12px;
+    text-align:center;
+}
+
+@media (max-width:520px){
+    #controls{ gap:24px; }
+    .controlCol{ min-width:130px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+    #gameMenu h1{ animation:none; }
+    #scanlines{ animation:none; }
+    .arcadeBtn, #displayText, #gameMenu, #restartBtn{ transition:none; }
+}
+</style>
+</head>
+
+<body>
+
+<div id="gameContainer">
+
+    <!-- Start Menu -->
+    <div id="gameMenu">
+        <div class="versus"><span class="p1">SAMURAI</span> &nbsp;VS&nbsp; <span class="p2">KENJI</span></div>
+        <h1 class="pixel-font">NINJA<br>FIGHTER</h1>
+        <p class="tagline">FIRST TO ZERO HEALTH LOSES · 4 ROUNDS</p>
+
+        <div id="controls">
+            <div class="controlCol p1">
+                <h3 class="pixel-font">PLAYER 1</h3>
+                <ul>
+                    <li><kbd>A</kbd><kbd>D</kbd> Move</li>
+                    <li><kbd>W</kbd> Jump</li>
+                    <li><kbd>Space</kbd> Attack</li>
+                </ul>
+            </div>
+            <div class="controlCol p2">
+                <h3 class="pixel-font">PLAYER 2</h3>
+                <ul>
+                    <li><kbd>&larr;</kbd><kbd>&rarr;</kbd> Move</li>
+                    <li><kbd>&uarr;</kbd> Jump</li>
+                    <li><kbd>&darr;</kbd> Attack</li>
+                </ul>
+            </div>
+        </div>
+
+        <button id="startBtn" class="arcadeBtn">START GAME</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud">
+        <div class="healthWrap" id="playerWrap">
+            <div class="healthFill" id="playerHealth"></div>
+        </div>
+
+        <div id="roundTimerWrap" class="pixel-font">
+            <div id="roundLabel">ROUND 1</div>
+            <div id="timer" class="pixel-font">90</div>
+        </div>
+
+        <div class="healthWrap" id="enemyWrap">
+            <div class="healthFill" id="enemyHealth"></div>
+        </div>
+    </div>
+
+    <!-- Winner -->
+    <div id="displayText" class="pixel-font">
+        <div id="winnerCard">
+            <div id="winnerLabel">TIE</div>
+            <span class="sub">CHOOSE HOW TO CONTINUE</span>
+            <div class="modalBtns">
+                <button id="nextLevelBtn" class="arcadeBtn">NEXT LEVEL</button>
+                <button id="restartBtn" class="arcadeBtn">RESTART</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="vignette"></div>
+    <div id="scanlines"></div>
+    <div id="hitFlash"></div>
+
+    <canvas></canvas>
+
+</div>
+
+<script src="js/utils.js"></script>
+<script src="js/classes.js"></script>
+<script src="index.js"></script>
+
+</body>
+</html>
